@@ -6,6 +6,7 @@ import hashlib
 import html
 import json
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -17,6 +18,8 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from .gemini_quota import GeminiQuota, QuotaExhausted
 
 
 DB = Path(os.getenv("SEO_DATABASE_FILE", "/srv/seo-feedback/data/search-console.sqlite3"))
@@ -192,29 +195,39 @@ def gemini_proposal(con: sqlite3.Connection, candidate: Candidate) -> tuple[str,
         raw = json.loads(cached[0])
     else:
         week = (dt.date.today() - dt.timedelta(days=7)).isoformat()
-        used = con.execute("SELECT COUNT(*) FROM seo_ai_usage WHERE created_at>=?", (week,)).fetchone()[0]
+        used = con.execute(
+            "SELECT COUNT(*) FROM seo_ai_usage WHERE created_at>=? AND result='ok'", (week,)
+        ).fetchone()[0]
         if used >= 1:
             raise RuntimeError("weekly SEO Gemini budget already used")
         body = json.dumps({"contents": [{"parts": [{"text": payload_text}]}],
                            "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json"}}).encode()
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={key}"
         result = None
-        for attempt, delay in enumerate((0, 2, 5, 11)):
-            if delay:
-                time.sleep(delay)
+        quota = GeminiQuota()
+        for attempt in range(4):
             try:
+                quota.reserve()
                 req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=90) as response:
                     result = json.loads(response.read())
+                quota.success()
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
+                    delay = quota.rate_limited(exc.headers)
+                    if attempt < 3:
+                        print(f"Gemini rate limited; shared retry in {delay:.1f}s")
+                        continue
                     con.execute("INSERT INTO seo_ai_usage(created_at,model,prompt_hash,result) VALUES(?,?,?,?)",
                                 (dt.datetime.now(dt.timezone.utc).isoformat(), MODEL, prompt_hash, "quota_exhausted"))
                     con.commit()
                     raise RuntimeError("Gemini quota exhausted; no site change made") from None
                 if exc.code not in (500, 502, 503, 504) or attempt == 3:
                     raise RuntimeError(f"Gemini HTTP {exc.code}; no site change made") from None
+                time.sleep((2 ** attempt) + random.random())
+            except QuotaExhausted as exc:
+                raise RuntimeError(f"{exc}; no site change made") from None
         if result is None:
             raise RuntimeError("Gemini retry budget exhausted")
         text = result["candidates"][0]["content"]["parts"][0]["text"]
