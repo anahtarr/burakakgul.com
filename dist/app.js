@@ -110,3 +110,44 @@ if (aboutInner && !motionPreference.matches && 'IntersectionObserver' in window)
     }
   });
 }
+
+// Suggest (never force) the English or German page to visitors whose browser prefers it.
+const suggestLanguage = () => {
+  if (document.documentElement.lang !== 'tr' || location.pathname !== '/') return;
+  const preferred = (navigator.languages || [navigator.language || ''])
+    .map(code => String(code).slice(0, 2).toLowerCase())
+    .find(code => ['tr', 'en', 'de'].includes(code));
+  if (preferred !== 'en' && preferred !== 'de') return;
+  const storageKey = 'language-suggestion-dismissed';
+  try {
+    if (localStorage.getItem(storageKey)) return;
+  } catch (error) {}
+
+  const text = { en: ['English version →', 'Dismiss'], de: ['Deutsche Version →', 'Schließen'] }[preferred];
+  const banner = document.createElement('aside');
+  banner.className = 'language-suggestion';
+  banner.lang = preferred;
+  banner.setAttribute('aria-label', text[0].slice(0, -2));
+
+  const link = document.createElement('a');
+  link.href = `/${preferred}/${location.hash}`;
+  link.hreflang = preferred;
+  link.textContent = text[0];
+  link.dataset.umamiEvent = 'language-suggestion-click';
+  link.dataset.umamiEventTo = preferred;
+
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', text[1]);
+  close.addEventListener('click', () => {
+    banner.remove();
+    try {
+      localStorage.setItem(storageKey, '1');
+    } catch (error) {}
+  });
+
+  banner.append(link, close);
+  document.body.append(banner);
+};
+suggestLanguage();
