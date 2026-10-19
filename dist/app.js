@@ -1,6 +1,7 @@
 'use strict';
-// Track all three production language routes; exclude local and staging hosts.
-const analyticsEnabled = true;
+// Track all three production language routes; exclude local and staging hosts
+// and automated browsers (headless crawlers report navigator.webdriver).
+const analyticsEnabled = !navigator.webdriver;
 if (analyticsEnabled && ['burakakgul.com', 'www.burakakgul.com'].includes(location.hostname)) {
   const language = document.documentElement.lang;
   const instagramLink = document.querySelector('[data-social="Instagram"]');
