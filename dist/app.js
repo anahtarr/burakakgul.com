@@ -50,6 +50,12 @@ if (analyticsEnabled && ['burakakgul.com', 'www.burakakgul.com'].includes(locati
     }
   });
 
+  // Mark visits from data-centre networks (bots); reports leave them out.
+  fetch('/api/network')
+    .then(response => (response.ok ? response.json() : {}))
+    .then(({ network }) => { if (network) track(`net-${network}`); })
+    .catch(() => {});
+
   const trackedDepths = new Set();
   let scrollTicking = false;
   const measureScrollDepth = () => {
