@@ -30,6 +30,10 @@ Custom events are intentionally small and stable:
 - `about-view` fires once after a meaningful part of the About section is visible
 - `scroll-depth` fires once at 50% and once at 90%
 
+### Bot check
+
+`netlify/edge-functions/network.js` answers `/api/network` with the name of the visitor's data-centre network (`meta`, `google`, `amazon`, `microsoft`) or an empty string. The IP address is compared in memory and never stored or logged. A match sends a `net-<name>` Umami event, and the reports leave that visit out. Refresh the address lists with `python3 tools/network-check/update.py`.
+
 ## Repository boundaries
 
 This repository contains the website and its SEO reporting worker. The worker is deployed separately and never ships in `dist`. Credentials, collected analytics data and generated reports remain on the server and are excluded from Git. Public market snapshots belong in `crypto-feed`; private research remains in `crypto-private`.
